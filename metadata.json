@@ -1,0 +1,6 @@
+{
+  "name": "Control de Diezmos",
+  "description": "Aplicación para calcular y llevar el control de tus diezmos con porcentaje personalizable, redondeo por encima y seguimiento de entregas pendientes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
