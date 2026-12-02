@@ -31,7 +31,6 @@ export function PendingView({
     0
   );
   const totalExact = pendingEntries.reduce((sum, item) => sum + item.exactTithe, 0);
-  const totalBaseTen = pendingEntries.reduce((sum, item) => sum + item.baseTenRounded, 0);
   const roundingBonus = Math.max(0, totalToDeliver - totalExact);
 
   return (
@@ -45,14 +44,14 @@ export function PendingView({
             <div className="text-3xl sm:text-4xl font-bold font-mono tabular-nums text-teal-900">
               {formatPesos(totalToDeliver)}
             </div>
-            <p className="text-xs text-slate-500 tabular-nums">
+            <p className="text-sm md:text-xs text-slate-500 tabular-nums">
               {pendingEntries.length === 0
                 ? 'No hay ingresos pendientes de entrega.'
                 : `${pendingEntries.length} ${
                     pendingEntries.length === 1 ? 'ingreso pendiente' : 'ingresos pendientes'
                   } · Exacto: ${formatPesos(totalExact)}${
                     roundingBonus > 0 ? ` · +${formatPesos(roundingBonus)} por redondeo` : ''
-                  } · Referencia 10%: ${formatPesos(totalBaseTen)}`}
+                  }`}
             </p>
           </div>
 

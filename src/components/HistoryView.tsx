@@ -51,11 +51,6 @@ export function HistoryView({
     [filteredEntries]
   );
 
-  const filteredBaseTenTotal = useMemo(
-    () => filteredEntries.reduce((sum, item) => sum + item.baseTenRounded, 0),
-    [filteredEntries]
-  );
-
   return (
     <div className="space-y-6">
       <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
@@ -106,7 +101,7 @@ export function HistoryView({
           </div>
         </div>
 
-        <div className="px-5 py-3 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center gap-x-6 gap-y-1 text-xs text-slate-600 tabular-nums">
+        <div className="px-5 py-3 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center gap-x-6 gap-y-1 text-sm md:text-xs text-slate-600 tabular-nums">
           <span>
             Registros: <strong className="text-slate-900">{filteredEntries.length}</strong>
           </span>
@@ -117,13 +112,7 @@ export function HistoryView({
             </strong>
           </span>
           <span>
-            Base 10%:{' '}
-            <strong className="font-mono text-slate-700">
-              {formatPesos(filteredBaseTenTotal)}
-            </strong>
-          </span>
-          <span>
-            Total diezmo redondeado:{' '}
+            Total a entregar:{' '}
             <strong className="font-mono text-teal-900">
               {formatPesos(filteredTitheTotal)}
             </strong>

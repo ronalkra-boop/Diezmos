@@ -69,10 +69,7 @@ export function TitheLedgerTable({
             <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500">
               <th className="py-2.5 pl-5 pr-3">Ingreso</th>
               {!compact && <th className="py-2.5 px-3 text-right">Monto</th>}
-              {!compact && <th className="py-2.5 px-3 text-right">Base 10%</th>}
-              <th className="py-2.5 px-3 text-right">
-                {compact ? '10% / Tu %' : 'Tu % / Exacto'}
-              </th>
+              <th className="py-2.5 px-3 text-right">Porcentaje</th>
               <th className="py-2.5 px-3 text-right">A entregar</th>
               {!compact && <th className="py-2.5 px-3">Estado</th>}
               <th className="py-2.5 pl-3 pr-5 text-right">Acciones</th>
@@ -136,38 +133,13 @@ export function TitheLedgerTable({
                     </td>
                   )}
 
-                  {!compact && (
-                    <td className="py-3.5 px-3 text-right whitespace-nowrap">
-                      <div className="font-mono tabular-nums text-slate-600">
-                        {formatPesos(entry.baseTenRounded)}
-                      </div>
-                      <div className="text-xs font-mono tabular-nums text-slate-400">
-                        {formatPesos(entry.baseTenExact)}
-                      </div>
-                    </td>
-                  )}
-
                   <td className="py-3.5 px-3 text-right whitespace-nowrap">
-                    {compact ? (
-                      <>
-                        <div className="text-xs font-medium tabular-nums text-slate-800">
-                          {formatPercentage(entry.percentage)}:{' '}
-                          <span className="font-mono">{formatPesos(entry.exactTithe)}</span>
-                        </div>
-                        <div className="text-xs font-mono tabular-nums text-slate-400">
-                          10%: {formatPesos(entry.baseTenRounded)}
-                        </div>
-                      </>
-                    ) : (
-                      <>
-                        <div className="font-medium tabular-nums text-slate-800">
-                          {formatPercentage(entry.percentage)}
-                        </div>
-                        <div className="text-xs font-mono tabular-nums text-slate-500">
-                          {formatPesos(entry.exactTithe)}
-                        </div>
-                      </>
-                    )}
+                    <div className="font-medium tabular-nums text-slate-800">
+                      {formatPercentage(entry.percentage)}
+                    </div>
+                    <div className="text-xs font-mono tabular-nums text-slate-500">
+                      {formatPesos(entry.exactTithe)}
+                    </div>
                   </td>
 
                   <td className="py-3.5 px-3 text-right whitespace-nowrap">
@@ -299,20 +271,22 @@ export function TitheLedgerTable({
           const isConfirmingDelete = confirmDeleteId === entry.id;
 
           return (
-            <li key={entry.id} className="p-4 space-y-3">
+            <li key={entry.id} className="p-4 space-y-3.5">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <div className="font-semibold text-slate-900 truncate">{entry.concept}</div>
-                  <div className="text-xs text-slate-500 mt-0.5">
+                  <div className="text-base font-semibold text-slate-900 truncate">
+                    {entry.concept}
+                  </div>
+                  <div className="text-sm text-slate-500 mt-0.5">
                     {formatDisplayDate(entry.date)} · {entry.category}
                   </div>
                 </div>
                 <div className="text-right shrink-0">
-                  <div className="text-base font-bold font-mono tabular-nums text-teal-900">
+                  <div className="text-lg font-bold font-mono tabular-nums text-teal-900">
                     {formatPesos(effective)}
                   </div>
                   <div
-                    className={`text-xs font-semibold ${
+                    className={`text-sm font-semibold ${
                       entry.status === 'delivered'
                         ? 'text-emerald-800'
                         : isOverdue
@@ -329,27 +303,21 @@ export function TitheLedgerTable({
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-2 text-xs bg-slate-50 border border-slate-200/80 rounded-lg p-2.5">
+              <div className="grid grid-cols-2 gap-3 text-sm bg-slate-50 border border-slate-200/80 rounded-lg p-3">
                 <div>
-                  <div className="text-slate-500">Ingreso</div>
+                  <div className="text-xs text-slate-500">Ingreso</div>
                   <div className="font-mono tabular-nums font-medium text-slate-900 mt-0.5">
                     {formatPesos(entry.incomeAmount)}
                   </div>
                 </div>
                 <div>
-                  <div className="text-slate-500">Base 10%</div>
-                  <div className="font-mono tabular-nums text-slate-700 mt-0.5">
-                    {formatPesos(entry.baseTenRounded)}
+                  <div className="text-xs text-slate-500">
+                    Diezmo {formatPercentage(entry.percentage)}
                   </div>
-                </div>
-                <div>
-                  <div className="text-slate-500">
-                    Exacto {formatPercentage(entry.percentage)}
-                  </div>
-                  <div className="font-mono tabular-nums text-slate-700 mt-0.5">
+                  <div className="font-mono tabular-nums text-slate-800 mt-0.5">
                     {formatPesos(entry.exactTithe)}
                     {roundingDiff > 0 && entry.manualOverrideAmount === null && (
-                      <span className="block text-[11px] text-teal-800">
+                      <span className="block text-xs text-teal-800">
                         +{formatPesos(roundingDiff)} red.
                       </span>
                     )}
@@ -360,11 +328,11 @@ export function TitheLedgerTable({
               <div className="flex items-center justify-between gap-2">
                 {isConfirmingDelete ? (
                   <div className="flex items-center gap-2 w-full justify-end">
-                    <span className="text-xs text-slate-600 mr-auto">¿Eliminar registro?</span>
+                    <span className="text-sm text-slate-600 mr-auto">¿Eliminar registro?</span>
                     <button
                       type="button"
                       onClick={() => setConfirmDeleteId(null)}
-                      className="px-3 py-2 text-xs font-medium text-slate-700 border border-slate-300 rounded-lg cursor-pointer"
+                      className="px-3.5 py-2.5 text-sm font-medium text-slate-700 border border-slate-300 rounded-lg cursor-pointer"
                     >
                       Cancelar
                     </button>
@@ -374,7 +342,7 @@ export function TitheLedgerTable({
                         onDelete(entry.id);
                         setConfirmDeleteId(null);
                       }}
-                      className="px-3 py-2 text-xs font-semibold text-white bg-red-700 rounded-lg cursor-pointer"
+                      className="px-3.5 py-2.5 text-sm font-semibold text-white bg-red-700 rounded-lg cursor-pointer"
                     >
                       Confirmar
                     </button>
@@ -386,9 +354,9 @@ export function TitheLedgerTable({
                         type="button"
                         onClick={() => onDeliver(entry)}
                         aria-label={`Marcar entrega de '${entry.concept}'`}
-                        className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-teal-900 bg-teal-50 border border-teal-200 rounded-lg hover:bg-teal-100 cursor-pointer"
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 text-sm font-semibold text-teal-900 bg-teal-50 border border-teal-200 rounded-lg hover:bg-teal-100 cursor-pointer"
                       >
-                        <Check className="w-3.5 h-3.5" />
+                        <Check className="w-4 h-4" />
                         Marcar entregado
                       </button>
                     ) : (
@@ -396,9 +364,9 @@ export function TitheLedgerTable({
                         type="button"
                         onClick={() => onReopen(entry)}
                         aria-label={`Devolver '${entry.concept}' a pendiente`}
-                        className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
                       >
-                        <RotateCcw className="w-3.5 h-3.5" />
+                        <RotateCcw className="w-4 h-4" />
                         Devolver a pendiente
                       </button>
                     )}
@@ -406,7 +374,7 @@ export function TitheLedgerTable({
                       type="button"
                       onClick={() => onEdit(entry)}
                       aria-label={`Editar '${entry.concept}'`}
-                      className="px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
+                      className="px-3.5 py-2.5 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
                     >
                       Editar
                     </button>
@@ -414,7 +382,7 @@ export function TitheLedgerTable({
                       type="button"
                       onClick={() => setConfirmDeleteId(entry.id)}
                       aria-label={`Eliminar '${entry.concept}'`}
-                      className="p-2 text-slate-500 hover:text-red-700 border border-slate-200 rounded-lg cursor-pointer"
+                      className="p-2.5 text-slate-500 hover:text-red-700 border border-slate-200 rounded-lg cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>

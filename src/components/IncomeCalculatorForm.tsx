@@ -178,7 +178,7 @@ export function IncomeCalculatorForm({
         <div>
           <label
             htmlFor={`${formId}-concept`}
-            className="block text-xs font-medium text-slate-700 mb-1"
+            className="block text-sm md:text-xs font-medium text-slate-700 mb-1"
           >
             Concepto del ingreso
           </label>
@@ -192,7 +192,7 @@ export function IncomeCalculatorForm({
             }}
             placeholder="Ej. Quincena, consultoría, venta..."
             aria-invalid={Boolean(errors.concept)}
-            className={`w-full rounded-lg border bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700 ${
+            className={`w-full rounded-lg border bg-white px-3 py-2.5 md:py-2 text-base md:text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700 ${
               errors.concept ? 'border-red-500' : 'border-slate-300'
             }`}
           />
@@ -207,14 +207,14 @@ export function IncomeCalculatorForm({
           <div>
             <label
               htmlFor={`${formId}-amount`}
-              className="block text-xs font-medium text-slate-700 mb-1"
+              className="block text-sm md:text-xs font-medium text-slate-700 mb-1"
             >
               Monto del ingreso (pesos)
             </label>
             <div className="relative">
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-mono text-slate-500"
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-base md:text-sm font-mono text-slate-500"
               >
                 $
               </span>
@@ -226,7 +226,7 @@ export function IncomeCalculatorForm({
                 onChange={(e) => handleAmountChange(e.target.value)}
                 placeholder="691.667"
                 aria-invalid={Boolean(errors.amount)}
-                className={`w-full rounded-lg border bg-white pl-7 pr-3 py-2 text-sm font-mono tabular-nums text-slate-900 placeholder:text-slate-400 transition-colors focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700 ${
+                className={`w-full rounded-lg border bg-white pl-7 pr-3 py-2.5 md:py-2 text-base md:text-sm font-mono tabular-nums text-slate-900 placeholder:text-slate-400 transition-colors focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700 ${
                   errors.amount ? 'border-red-500' : 'border-slate-300'
                 }`}
               />
@@ -241,7 +241,7 @@ export function IncomeCalculatorForm({
           <div>
             <label
               htmlFor={`${formId}-date`}
-              className="block text-xs font-medium text-slate-700 mb-1"
+              className="block text-sm md:text-xs font-medium text-slate-700 mb-1"
             >
               Fecha del ingreso
             </label>
@@ -250,7 +250,7 @@ export function IncomeCalculatorForm({
               type="date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm tabular-nums text-slate-900 transition-colors focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700"
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 md:py-2 text-base md:text-sm tabular-nums text-slate-900 transition-colors focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700"
             />
           </div>
         </div>
@@ -259,7 +259,7 @@ export function IncomeCalculatorForm({
           <div>
             <label
               htmlFor={`${formId}-category`}
-              className="block text-xs font-medium text-slate-700 mb-1"
+              className="block text-sm md:text-xs font-medium text-slate-700 mb-1"
             >
               Categoría
             </label>
@@ -267,7 +267,7 @@ export function IncomeCalculatorForm({
               id={`${formId}-category`}
               value={category}
               onChange={(e) => setCategory(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 transition-colors focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700"
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 md:py-2 text-base md:text-sm text-slate-900 transition-colors focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700"
             >
               {INCOME_CATEGORIES.map((cat) => (
                 <option key={cat} value={cat}>
@@ -280,7 +280,7 @@ export function IncomeCalculatorForm({
           <div>
             <label
               htmlFor={`${formId}-rounding`}
-              className="block text-xs font-medium text-slate-700 mb-1"
+              className="block text-sm md:text-xs font-medium text-slate-700 mb-1"
             >
               Redondeo por encima
             </label>
@@ -288,7 +288,7 @@ export function IncomeCalculatorForm({
               id={`${formId}-rounding`}
               value={roundingStep}
               onChange={(e) => setRoundingStep(Number(e.target.value) as RoundingStep)}
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 transition-colors focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700"
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 md:py-2 text-base md:text-sm text-slate-900 transition-colors focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700"
             >
               {ROUNDING_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -374,14 +374,14 @@ export function IncomeCalculatorForm({
         </div>
       </div>
 
-      {/* Live Dual Calculation Comparison Block */}
+      {/* Live Single-Focus Calculation Preview Block */}
       <div
         data-testid="dual-calculation-preview"
-        className="rounded-lg border border-slate-200 bg-slate-50/80 p-3.5 space-y-2.5"
+        className="rounded-lg border border-slate-200 bg-slate-50/80 p-4 space-y-3"
       >
         <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-2">
-          <span className="text-xs font-semibold text-slate-700 whitespace-nowrap">
-            Cálculo comparativo
+          <span className="text-sm md:text-xs font-semibold text-teal-800 whitespace-nowrap">
+            Tu diezmo ({formatPercentage(preview.chosenPercentage)})
           </span>
           <span className="text-xs text-slate-500 tabular-nums whitespace-nowrap">
             {roundingStep > 1
@@ -390,47 +390,30 @@ export function IncomeCalculatorForm({
           </span>
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
-          {/* Column 1: 10% Reference */}
-          <div className="space-y-1">
-            <div className="text-xs text-slate-500">Referencia 10%</div>
-            <div className="text-lg font-semibold font-mono tabular-nums text-slate-700">
-              {formatPesos(preview.baseTenRounded)}
-            </div>
-            <div className="text-xs text-slate-500 tabular-nums">
-              Exacto: {formatPesos(preview.baseTenExact)}
-            </div>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <div
+            data-testid="preview-final-amount"
+            className="text-2xl font-bold font-mono tabular-nums text-teal-900"
+          >
+            {formatPesos(preview.finalToDeliver)}
           </div>
-
-          {/* Column 2: Selected percentage (e.g., 15% or 12%) */}
-          <div className="space-y-1 border-l border-slate-200 pl-4">
-            <div className="text-xs font-medium text-teal-800">
-              Tu diezmo ({formatPercentage(preview.chosenPercentage)})
-            </div>
-            <div
-              data-testid="preview-final-amount"
-              className="text-xl font-bold font-mono tabular-nums text-teal-900"
-            >
-              {formatPesos(preview.finalToDeliver)}
-            </div>
-            <div className="text-xs text-slate-600 tabular-nums">
-              Exacto: {formatPesos(preview.chosenExact)}
-              {preview.chosenRoundingDiff > 0 && !useManualOverride && (
-                <span className="text-teal-800">
-                  {' '}
-                  · +{formatPesos(preview.chosenRoundingDiff)} redondeo
-                </span>
-              )}
-              {useManualOverride && parsedOverride && (
-                <span className="text-amber-700"> · Ajuste manual</span>
-              )}
-            </div>
+          <div className="text-sm md:text-xs text-slate-600 tabular-nums">
+            Exacto: {formatPesos(preview.chosenExact)}
+            {preview.chosenRoundingDiff > 0 && !useManualOverride && (
+              <span className="text-teal-800">
+                {' '}
+                · +{formatPesos(preview.chosenRoundingDiff)} redondeo
+              </span>
+            )}
+            {useManualOverride && parsedOverride && (
+              <span className="text-amber-700"> · Ajuste manual</span>
+            )}
           </div>
         </div>
 
         {/* Optional manual delivery amount override */}
         <div className="pt-2 border-t border-slate-200/80">
-          <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer select-none">
+          <label className="inline-flex items-center gap-2 text-sm md:text-xs font-medium text-slate-700 cursor-pointer select-none">
             <input
               type="checkbox"
               checked={useManualOverride}

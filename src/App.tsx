@@ -752,13 +752,13 @@ export default function App() {
                 </section>
               )}
 
-              {/* 4-Column Flat KPI Strip (single elevation, hairline dividers, zero nested cards) */}
+              {/* 3-Column Flat KPI Strip (single elevation, hairline dividers, zero nested cards) */}
               <section
                 aria-label="Indicadores principales"
-                className="rounded-xl border border-slate-200 bg-white grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200"
+                className="rounded-xl border border-slate-200 bg-white grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-200"
               >
                 <div className="p-5 space-y-1">
-                  <div className="text-xs font-medium text-slate-500">
+                  <div className="text-sm md:text-xs font-medium text-slate-500">
                     Pendiente por entregar
                   </div>
                   <div
@@ -767,7 +767,7 @@ export default function App() {
                   >
                     {formatPesos(summary.pendingDeliverTotal)}
                   </div>
-                  <div className="text-xs text-slate-500 tabular-nums">
+                  <div className="text-sm md:text-xs text-slate-500 tabular-nums">
                     {summary.pendingCount}{' '}
                     {summary.pendingCount === 1 ? 'registro' : 'registros'} · Exacto{' '}
                     {formatPesos(summary.pendingExactTotal)}
@@ -775,7 +775,7 @@ export default function App() {
                 </div>
 
                 <div className="p-5 space-y-1">
-                  <div className="text-xs font-medium text-slate-500">
+                  <div className="text-sm md:text-xs font-medium text-slate-500">
                     Diezmos entregados
                   </div>
                   <div
@@ -784,7 +784,7 @@ export default function App() {
                   >
                     {formatPesos(summary.deliveredTotal)}
                   </div>
-                  <div className="text-xs text-slate-500 tabular-nums">
+                  <div className="text-sm md:text-xs text-slate-500 tabular-nums">
                     {summary.deliveredCount}{' '}
                     {summary.deliveredCount === 1
                       ? 'entrega confirmada'
@@ -793,31 +793,15 @@ export default function App() {
                 </div>
 
                 <div className="p-5 space-y-1">
-                  <div className="text-xs font-medium text-slate-500">
+                  <div className="text-sm md:text-xs font-medium text-slate-500">
                     Ingresos registrados
                   </div>
                   <div className="text-2xl font-bold font-mono tabular-nums text-slate-900">
                     {formatPesos(summary.totalIncome)}
                   </div>
-                  <div className="text-xs text-slate-500 tabular-nums">
+                  <div className="text-sm md:text-xs text-slate-500 tabular-nums">
                     {entries.length} {entries.length === 1 ? 'movimiento' : 'movimientos'} ·{' '}
                     {formatPercentage(settings.defaultPercentage)} base actual
-                  </div>
-                </div>
-
-                <div className="p-5 space-y-1">
-                  <div className="text-xs font-medium text-slate-500">
-                    Pendiente en base 10% vs elegido
-                  </div>
-                  <div className="text-2xl font-bold font-mono tabular-nums text-slate-700">
-                    {formatPesos(summary.pendingTenPercentTotal)}
-                  </div>
-                  <div className="text-xs text-slate-500 tabular-nums">
-                    {summary.pendingDeliverTotal >= summary.pendingTenPercentTotal
-                      ? `+${formatPesos(
-                          summary.pendingDeliverTotal - summary.pendingTenPercentTotal
-                        )} adicional sobre el 10%`
-                      : 'Calculado sobre ingresos pendientes'}
                   </div>
                 </div>
               </section>
@@ -835,8 +819,8 @@ export default function App() {
                     >
                       Calcular y registrar ingreso
                     </h2>
-                    <p className="text-xs text-slate-500 mt-0.5">
-                      Compara 10% y tu porcentaje elegido, con redondeo automático por encima.
+                    <p className="text-sm md:text-xs text-slate-500 mt-0.5">
+                      Calcula automáticamente tu porcentaje elegido con redondeo por encima.
                     </p>
                   </div>
                   <div className="p-5">
@@ -914,15 +898,10 @@ export default function App() {
                   />
 
                   {resumenEntries.length > 0 && (
-                    <div className="px-5 py-3 bg-slate-50/70 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 tabular-nums">
+                    <div className="px-5 py-3 bg-slate-50/70 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-sm md:text-xs text-slate-600 tabular-nums">
                       <span>
                         Mostrando {resumenEntries.length}{' '}
-                        {resumenEntries.length === 1 ? 'registro' : 'registros'} · Base 10%:{' '}
-                        <strong className="font-mono text-slate-800">
-                          {formatPesos(
-                            resumenEntries.reduce((s, item) => s + item.baseTenRounded, 0)
-                          )}
-                        </strong>
+                        {resumenEntries.length === 1 ? 'registro' : 'registros'}
                       </span>
                       <span>
                         Total a entregar:{' '}
