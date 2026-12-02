@@ -1,0 +1,190 @@
+{
+  "entities": {
+    "TitheEntry": {
+      "title": "TitheEntry",
+      "description": "Registro individual de ingreso y cálculo de diezmo (10% base y porcentaje elegido con redondeo por encima) propiedad de un usuario.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID del usuario propietario del registro."
+        },
+        "concept": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Descripción o fuente del ingreso."
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Categoría del ingreso."
+        },
+        "incomeAmount": {
+          "type": "number",
+          "description": "Monto del ingreso en pesos (> 0)."
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Fecha del ingreso en formato YYYY-MM-DD."
+        },
+        "percentage": {
+          "type": "number",
+          "description": "Porcentaje de diezmo elegido entre 0.1 y 100."
+        },
+        "roundingStep": {
+          "type": "number",
+          "enum": [1, 500, 1000, 5000, 10000],
+          "description": "Múltiplo de redondeo por encima en pesos."
+        },
+        "exactTithe": {
+          "type": "number",
+          "description": "Valor exacto del diezmo en pesos."
+        },
+        "roundedTithe": {
+          "type": "number",
+          "description": "Valor del diezmo redondeado por encima."
+        },
+        "baseTenExact": {
+          "type": "number",
+          "description": "Referencia exacta del 10%."
+        },
+        "baseTenRounded": {
+          "type": "number",
+          "description": "Referencia del 10% redondeada por encima."
+        },
+        "manualOverrideAmount": {
+          "type": "number",
+          "description": "Monto manual opcional a entregar en pesos (o null si usa el redondeo automático)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "delivered"],
+          "description": "Estado de entrega del diezmo."
+        },
+        "deliveredAt": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Fecha de entrega en formato YYYY-MM-DD o null."
+        },
+        "deliveryMethod": {
+          "type": "string",
+          "enum": ["Efectivo", "Transferencia", "Sobre en iglesia", "Otro"],
+          "description": "Medio de entrega en la iglesia o null."
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Nota opcional del ingreso o entrega."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp del servidor al crear el registro."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp del servidor de la última actualización."
+        }
+      },
+      "required": [
+        "ownerId",
+        "concept",
+        "category",
+        "incomeAmount",
+        "date",
+        "percentage",
+        "roundingStep",
+        "exactTithe",
+        "roundedTithe",
+        "baseTenExact",
+        "baseTenRounded",
+        "manualOverrideAmount",
+        "status",
+        "deliveredAt",
+        "deliveryMethod",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "Preferencias de cálculo, redondeo y recordatorios de un usuario (sin datos PII).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID del usuario propietario de las preferencias."
+        },
+        "defaultPercentage": {
+          "type": "number",
+          "description": "Porcentaje predeterminado entre 0.1 y 100."
+        },
+        "roundingStep": {
+          "type": "number",
+          "enum": [1, 500, 1000, 5000, 10000],
+          "description": "Regla predeterminada de redondeo por encima."
+        },
+        "reminderDay": {
+          "type": "string",
+          "enum": ["Domingo", "Sábado", "Viernes", "Miércoles", "Cualquier día"],
+          "description": "Día habitual de entrega en iglesia."
+        },
+        "overdueThresholdDays": {
+          "type": "number",
+          "description": "Días para marcar alerta de atraso (1 a 90)."
+        },
+        "churchName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Nombre de la iglesia."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp del servidor al crear preferencias."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp del servidor al actualizar preferencias."
+        }
+      },
+      "required": [
+        "ownerId",
+        "defaultPercentage",
+        "roundingStep",
+        "reminderDay",
+        "overdueThresholdDays",
+        "churchName",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/titheEntries/{entryId}": {
+      "schema": { "$ref": "#/entities/TitheEntry" },
+      "description": "Colección de registros de ingresos y diezmos por usuario, filtrados por ownerId."
+    },
+    "/userSettings/{userId}": {
+      "schema": { "$ref": "#/entities/UserSettings" },
+      "description": "Preferencias predeterminadas de porcentaje, redondeo y recordatorios indexadas por UID del usuario."
+    }
+  }
+}

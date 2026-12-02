@@ -1,0 +1,256 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidIsoDate(val) {
+      return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidRoundingStep(val) {
+      return val is number && val in [1, 500, 1000, 5000, 10000];
+    }
+
+    // --- Validation Blueprints ---
+    function isValidTitheEntry(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'concept',
+          'category',
+          'incomeAmount',
+          'date',
+          'percentage',
+          'roundingStep',
+          'exactTithe',
+          'roundedTithe',
+          'baseTenExact',
+          'baseTenRounded',
+          'manualOverrideAmount',
+          'status',
+          'deliveredAt',
+          'deliveryMethod',
+          'notes',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'concept',
+          'category',
+          'incomeAmount',
+          'date',
+          'percentage',
+          'roundingStep',
+          'exactTithe',
+          'roundedTithe',
+          'baseTenExact',
+          'baseTenRounded',
+          'manualOverrideAmount',
+          'status',
+          'deliveredAt',
+          'deliveryMethod',
+          'notes',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.concept is string && data.concept.size() >= 1 && data.concept.size() <= 160
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 80
+        && data.incomeAmount is number && data.incomeAmount > 0 && data.incomeAmount <= 1000000000000
+        && isValidIsoDate(data.date)
+        && data.percentage is number && data.percentage >= 0.1 && data.percentage <= 100
+        && isValidRoundingStep(data.roundingStep)
+        && data.exactTithe is number && data.exactTithe >= 0 && data.exactTithe <= 1000000000000
+        && data.roundedTithe is number && data.roundedTithe >= 0 && data.roundedTithe <= 1000000000000
+        && data.baseTenExact is number && data.baseTenExact >= 0 && data.baseTenExact <= 1000000000000
+        && data.baseTenRounded is number && data.baseTenRounded >= 0 && data.baseTenRounded <= 1000000000000
+        && (
+          data.manualOverrideAmount == null
+          || (data.manualOverrideAmount is number && data.manualOverrideAmount > 0 && data.manualOverrideAmount <= 1000000000000)
+        )
+        && data.status is string && data.status in ['pending', 'delivered']
+        && (
+          (data.status == 'pending' && data.deliveredAt == null && data.deliveryMethod == null)
+          || (
+            data.status == 'delivered'
+            && isValidIsoDate(data.deliveredAt)
+            && data.deliveryMethod is string
+            && data.deliveryMethod in ['Efectivo', 'Transferencia', 'Sobre en iglesia', 'Otro']
+          )
+        )
+        && data.notes is string && data.notes.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserSettings(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'defaultPercentage',
+          'roundingStep',
+          'reminderDay',
+          'overdueThresholdDays',
+          'churchName',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'defaultPercentage',
+          'roundingStep',
+          'reminderDay',
+          'overdueThresholdDays',
+          'churchName',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.defaultPercentage is number && data.defaultPercentage >= 0.1 && data.defaultPercentage <= 100
+        && isValidRoundingStep(data.roundingStep)
+        && data.reminderDay is string && data.reminderDay in ['Domingo', 'Sábado', 'Viernes', 'Miércoles', 'Cualquier día']
+        && data.overdueThresholdDays is number && data.overdueThresholdDays >= 1 && data.overdueThresholdDays <= 90
+        && data.churchName is string && data.churchName.size() >= 1 && data.churchName.size() <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection: /titheEntries/{entryId} ---
+    match /titheEntries/{entryId} {
+      allow get: if isSignedIn()
+        && isValidId(entryId)
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if isSignedIn()
+        && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(entryId)
+        && isValidTitheEntry(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(entryId)
+        && isValidTitheEntry(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Edit income/tithe details (status unchanged)
+          (
+            incoming().status == existing().status
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'concept',
+              'category',
+              'incomeAmount',
+              'date',
+              'percentage',
+              'roundingStep',
+              'exactTithe',
+              'roundedTithe',
+              'baseTenExact',
+              'baseTenRounded',
+              'manualOverrideAmount',
+              'notes',
+              'updatedAt'
+            ])
+          )
+          ||
+          // Action 2: Mark pending entry as delivered
+          (
+            existing().status == 'pending'
+            && incoming().status == 'delivered'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'deliveredAt',
+              'deliveryMethod',
+              'notes',
+              'updatedAt'
+            ])
+          )
+          ||
+          // Action 3: Reopen delivered entry back to pending
+          (
+            existing().status == 'delivered'
+            && incoming().status == 'pending'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'deliveredAt',
+              'deliveryMethod',
+              'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(entryId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // --- Collection: /userSettings/{userId} ---
+    match /userSettings/{userId} {
+      allow get: if isSignedIn()
+        && isValidId(userId)
+        && userId == request.auth.uid;
+
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidUserSettings(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidUserSettings(incoming(), userId)
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'defaultPercentage',
+          'roundingStep',
+          'reminderDay',
+          'overdueThresholdDays',
+          'churchName',
+          'updatedAt'
+        ]);
+
+      allow delete: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid;
+    }
+  }
+}

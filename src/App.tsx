@@ -1,4 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  onAuthStateChanged,
+  signInWithPopup,
+  signOut,
+  type User,
+} from 'firebase/auth';
 import {
   Clock,
   History,
@@ -8,6 +14,7 @@ import {
   Settings,
   X,
 } from 'lucide-react';
+import { auth, googleProvider } from './firebase';
 import type { ActiveTab, AppSettings, DeliveryMethod, TitheEntry } from './types';
 import {
   calculateDualTithe,
@@ -25,6 +32,19 @@ import {
   saveSettings,
 } from './utils/storage';
 import {
+  createTitheEntryInCloud,
+  deleteAllUserEntriesInCloud,
+  deleteTitheEntryInCloud,
+  markEntriesDeliveredInCloud,
+  reopenTitheEntryInCloud,
+  sanitizeDocId,
+  saveUserSettingsInCloud,
+  subscribeToUserEntries,
+  subscribeToUserSettings,
+  updateTitheEntryDetailsInCloud,
+  uploadEntriesBatchToCloud,
+} from './utils/firestoreService';
+import {
   IncomeCalculatorForm,
   type IncomeFormSubmission,
 } from './components/IncomeCalculatorForm';
@@ -36,6 +56,7 @@ import { PendingView } from './components/PendingView';
 import { HistoryView } from './components/HistoryView';
 import { SettingsView } from './components/SettingsView';
 import { OfflineBanner, PWAInstallButton } from './components/PWAInstall';
+import { CloudSyncCard } from './components/CloudSyncPanel';
 
 const TAB_LABELS: Record<ActiveTab, string> = {
   resumen: 'Resumen',
@@ -51,24 +72,156 @@ export default function App() {
   const [resumenFilter, setResumenFilter] = useState<'pending' | 'delivered' | 'all'>('pending');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
+  const [authUser, setAuthUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [cloudSettingsExist, setCloudSettingsExist] = useState(false);
+  const [fatalError, setFatalError] = useState<Error | null>(null);
+  const migratedUidRef = useRef<string | null>(null);
+
   const [deliveryModalEntries, setDeliveryModalEntries] = useState<TitheEntry[] | null>(null);
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [editingEntry, setEditingEntry] = useState<TitheEntry | null>(null);
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
 
-  useEffect(() => {
-    saveEntries(entries);
-  }, [entries]);
-
-  useEffect(() => {
-    saveSettings(settings);
-  }, [settings]);
+  if (fatalError) {
+    throw fatalError;
+  }
 
   const showFeedback = (msg: string) => {
     setFeedbackMessage(msg);
     window.setTimeout(() => {
       setFeedbackMessage((current) => (current === msg ? null : current));
     }, 3500);
+  };
+
+  // Track Firebase Auth session
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (user) => {
+      setAuthUser(user);
+      setAuthReady(true);
+      if (!user) {
+        migratedUidRef.current = null;
+        setCloudSettingsExist(false);
+        setEntries(loadEntries());
+        setSettings(loadSettings());
+      }
+    });
+    return () => unsub();
+  }, []);
+
+  // Only subscribe to Firestore once auth is ready and user is signed in
+  useEffect(() => {
+    if (!authReady || !authUser) return;
+
+    const uid = authUser.uid;
+    const unsubEntries = subscribeToUserEntries(
+      uid,
+      (cloudEntries) => {
+        setEntries(cloudEntries);
+
+        // Automatically upload any local-only records once on sign-in
+        if (migratedUidRef.current !== uid) {
+          migratedUidRef.current = uid;
+          const localGuestEntries = loadEntries();
+          if (localGuestEntries.length > 0) {
+            const cloudIds = new Set(cloudEntries.map((item) => item.id));
+            const toUpload = localGuestEntries.filter(
+              (item) => !cloudIds.has(sanitizeDocId(item.id))
+            );
+            if (toUpload.length > 0) {
+              void uploadEntriesBatchToCloud(uid, toUpload)
+                .then((count) => {
+                  saveEntries([]);
+                  showFeedback(
+                    `Se sincronizaron ${count} ${
+                      count === 1 ? 'registro local' : 'registros locales'
+                    } con la nube.`
+                  );
+                })
+                .catch((err) => {
+                  if (err instanceof Error) setFatalError(err);
+                });
+            } else {
+              saveEntries([]);
+            }
+          }
+        }
+      },
+      (err) => setFatalError(err)
+    );
+
+    const unsubSettings = subscribeToUserSettings(
+      uid,
+      (cloudSettings) => {
+        if (cloudSettings) {
+          setCloudSettingsExist(true);
+          setSettings(cloudSettings);
+          saveSettings(cloudSettings);
+        } else {
+          setCloudSettingsExist(false);
+        }
+      },
+      (err) => setFatalError(err)
+    );
+
+    return () => {
+      unsubEntries();
+      unsubSettings();
+    };
+  }, [authReady, authUser]);
+
+  // Persist to localStorage only when signed out (guest local mode)
+  useEffect(() => {
+    if (authReady && !authUser) {
+      saveEntries(entries);
+    }
+  }, [entries, authReady, authUser]);
+
+  useEffect(() => {
+    if (authReady && !authUser) {
+      saveSettings(settings);
+    }
+  }, [settings, authReady, authUser]);
+
+  const handleSignIn = async () => {
+    setAuthError(null);
+    setAuthBusy(true);
+    try {
+      await signInWithPopup(auth, googleProvider);
+      showFeedback('Sesión iniciada. Tus diezmos ahora se sincronizan en la nube.');
+    } catch (error) {
+      const code =
+        typeof error === 'object' && error !== null && 'code' in error
+          ? String((error as { code?: string }).code)
+          : '';
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        // User intentionally closed the popup
+      } else if (code === 'auth/unauthorized-domain') {
+        setAuthError(
+          'Dominio no autorizado en Firebase. Agrega este dominio (ej. tu-app.vercel.app) en Firebase Console → Authentication → Settings → Authorized domains.'
+        );
+      } else if (code === 'auth/popup-blocked') {
+        setAuthError(
+          'El navegador bloqueó la ventana de inicio de sesión. Permite ventanas emergentes e intenta nuevamente.'
+        );
+      } else {
+        setAuthError('No se pudo iniciar sesión con Google. Intenta de nuevo.');
+      }
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    setAuthError(null);
+    try {
+      await signOut(auth);
+      showFeedback('Sesión cerrada.');
+    } catch {
+      setAuthError('No se pudo cerrar la sesión. Intenta de nuevo.');
+    }
   };
 
   const today = getTodayIso();
@@ -95,7 +248,7 @@ export default function App() {
     [entries, today, settings.overdueThresholdDays]
   );
 
-  const handleAddEntry = (data: IncomeFormSubmission) => {
+  const handleAddEntry = async (data: IncomeFormSubmission) => {
     const calc = calculateDualTithe(
       data.incomeAmount,
       data.percentage,
@@ -123,15 +276,28 @@ export default function App() {
       createdAt: new Date().toISOString(),
     };
 
-    setEntries((prev) => [newEntry, ...prev]);
     setCreateModalOpen(false);
+    if (authUser) {
+      try {
+        await createTitheEntryInCloud(authUser.uid, newEntry);
+        showFeedback(
+          `Guardado en la nube como pendiente: ${data.concept} (${formatPesos(calc.finalToDeliver)}).`
+        );
+      } catch (err) {
+        if (err instanceof Error) setFatalError(err);
+      }
+      return;
+    }
+
+    setEntries((prev) => [newEntry, ...prev]);
     showFeedback(
       `Guardado como pendiente: ${data.concept} (${formatPesos(calc.finalToDeliver)} a entregar).`
     );
   };
 
-  const handleUpdateEntry = (data: IncomeFormSubmission) => {
+  const handleUpdateEntry = async (data: IncomeFormSubmission) => {
     if (!editingEntry) return;
+    const targetId = editingEntry.id;
     const calc = calculateDualTithe(
       data.incomeAmount,
       data.percentage,
@@ -139,41 +305,70 @@ export default function App() {
       data.manualOverrideAmount
     );
 
-    setEntries((prev) =>
-      prev.map((item) =>
-        item.id === editingEntry.id
-          ? {
-              ...item,
-              concept: data.concept,
-              category: data.category,
-              incomeAmount: calc.incomeAmount,
-              date: data.date,
-              percentage: calc.chosenPercentage,
-              roundingStep: data.roundingStep,
-              exactTithe: calc.chosenExact,
-              roundedTithe: calc.chosenRounded,
-              baseTenExact: calc.baseTenExact,
-              baseTenRounded: calc.baseTenRounded,
-              manualOverrideAmount: data.manualOverrideAmount,
-              notes: data.notes,
-            }
-          : item
-      )
-    );
+    const updatedFields = {
+      concept: data.concept,
+      category: data.category,
+      incomeAmount: calc.incomeAmount,
+      date: data.date,
+      percentage: calc.chosenPercentage,
+      roundingStep: data.roundingStep,
+      exactTithe: calc.chosenExact,
+      roundedTithe: calc.chosenRounded,
+      baseTenExact: calc.baseTenExact,
+      baseTenRounded: calc.baseTenRounded,
+      manualOverrideAmount: data.manualOverrideAmount,
+      notes: data.notes,
+    };
+
     setEditingEntry(null);
+    if (authUser) {
+      try {
+        await updateTitheEntryDetailsInCloud(targetId, updatedFields);
+        showFeedback(`Registro actualizado en la nube: ${data.concept}.`);
+      } catch (err) {
+        if (err instanceof Error) setFatalError(err);
+      }
+      return;
+    }
+
+    setEntries((prev) =>
+      prev.map((item) => (item.id === targetId ? { ...item, ...updatedFields } : item))
+    );
     showFeedback(`Registro actualizado: ${data.concept}.`);
   };
 
-  const handleConfirmDelivery = (payload: {
+  const handleConfirmDelivery = async (payload: {
     entryIds: string[];
     deliveredAt: string;
     deliveryMethod: DeliveryMethod;
     note: string;
   }) => {
     const idSet = new Set(payload.entryIds);
-    const totalDelivered = entries
-      .filter((e) => idSet.has(e.id))
-      .reduce((sum, item) => sum + getEffectiveDeliveryAmount(item), 0);
+    const matchingEntries = entries.filter((e) => idSet.has(e.id));
+    const totalDelivered = matchingEntries.reduce(
+      (sum, item) => sum + getEffectiveDeliveryAmount(item),
+      0
+    );
+
+    setDeliveryModalEntries(null);
+    if (authUser) {
+      try {
+        await markEntriesDeliveredInCloud(
+          matchingEntries,
+          payload.deliveredAt,
+          payload.deliveryMethod,
+          payload.note
+        );
+        showFeedback(
+          payload.entryIds.length > 1
+            ? `Entrega sincronizada: ${payload.entryIds.length} diezmos por ${formatPesos(totalDelivered)}.`
+            : `Entrega sincronizada por ${formatPesos(totalDelivered)}.`
+        );
+      } catch (err) {
+        if (err instanceof Error) setFatalError(err);
+      }
+      return;
+    }
 
     setEntries((prev) =>
       prev.map((item) =>
@@ -192,7 +387,6 @@ export default function App() {
           : item
       )
     );
-    setDeliveryModalEntries(null);
     showFeedback(
       payload.entryIds.length > 1
         ? `Entrega registrada: ${payload.entryIds.length} diezmos por ${formatPesos(totalDelivered)}.`
@@ -200,7 +394,17 @@ export default function App() {
     );
   };
 
-  const handleReopenEntry = (entry: TitheEntry) => {
+  const handleReopenEntry = async (entry: TitheEntry) => {
+    if (authUser) {
+      try {
+        await reopenTitheEntryInCloud(entry.id);
+        showFeedback(`'${entry.concept}' volvió al estado pendiente.`);
+      } catch (err) {
+        if (err instanceof Error) setFatalError(err);
+      }
+      return;
+    }
+
     setEntries((prev) =>
       prev.map((item) =>
         item.id === entry.id
@@ -216,14 +420,70 @@ export default function App() {
     showFeedback(`'${entry.concept}' volvió al estado pendiente.`);
   };
 
-  const handleDeleteEntry = (entryId: string) => {
+  const handleDeleteEntry = async (entryId: string) => {
+    if (authUser) {
+      try {
+        await deleteTitheEntryInCloud(entryId);
+        showFeedback('Registro eliminado de la nube.');
+      } catch (err) {
+        if (err instanceof Error) setFatalError(err);
+      }
+      return;
+    }
+
     setEntries((prev) => prev.filter((item) => item.id !== entryId));
     showFeedback('Registro eliminado.');
   };
 
-  const handleClearAllData = () => {
+  const handleClearAllData = async () => {
+    if (authUser) {
+      try {
+        await deleteAllUserEntriesInCloud(entries.map((item) => item.id));
+        showFeedback('Todos los registros fueron borrados de la nube.');
+      } catch (err) {
+        if (err instanceof Error) setFatalError(err);
+      }
+      return;
+    }
+
     setEntries([]);
     showFeedback('Todos los registros fueron borrados.');
+  };
+
+  const handleSaveSettings = async (next: AppSettings) => {
+    setSettings(next);
+    if (authUser) {
+      try {
+        await saveUserSettingsInCloud(authUser.uid, next, cloudSettingsExist);
+        showFeedback('Configuración guardada en la nube.');
+      } catch (err) {
+        if (err instanceof Error) setFatalError(err);
+      }
+      return;
+    }
+    showFeedback('Configuración actualizada.');
+  };
+
+  const handleImportEntries = async (imported: TitheEntry[]) => {
+    const existingIds = new Set(entries.map((item) => item.id));
+    const uniqueNew = imported.filter(
+      (item) => item && typeof item.concept === 'string' && typeof item.incomeAmount === 'number' && item.incomeAmount > 0 && !existingIds.has(item.id)
+    );
+    if (uniqueNew.length === 0) {
+      showFeedback('Todos los registros del archivo ya existen.');
+      return;
+    }
+    if (authUser) {
+      try {
+        const count = await uploadEntriesBatchToCloud(authUser.uid, uniqueNew);
+        showFeedback(`Se importaron ${count} registros a la nube.`);
+      } catch (err) {
+        if (err instanceof Error) setFatalError(err);
+      }
+      return;
+    }
+    setEntries((prev) => [...uniqueNew, ...prev]);
+    showFeedback(`Se importaron ${uniqueNew.length} registros.`);
   };
 
   const navItems: {
@@ -300,6 +560,15 @@ export default function App() {
       </nav>
 
       <div className="p-5 border-t border-slate-200 space-y-3 shrink-0">
+        <CloudSyncCard
+          user={authUser}
+          authReady={authReady}
+          syncing={authBusy}
+          authError={authError}
+          onSignIn={handleSignIn}
+          onSignOut={handleSignOut}
+          variant="sidebar"
+        />
         <div className="space-y-1">
           <div className="text-xs text-slate-500">Pendiente por entregar</div>
           <div
@@ -416,6 +685,16 @@ export default function App() {
         <main className="flex-1 px-4 sm:px-6 lg:px-8 pt-5 pb-24 sm:py-8 lg:pb-8 max-w-[1280px] w-full mx-auto space-y-6">
           {activeTab === 'resumen' && (
             <>
+              <CloudSyncCard
+                user={authUser}
+                authReady={authReady}
+                syncing={authBusy}
+                authError={authError}
+                onSignIn={handleSignIn}
+                onSignOut={handleSignOut}
+                variant="banner"
+              />
+
               {/* Active Pending Reminder Bar (hairline all-around border, zero thick left border) */}
               {summary.pendingCount > 0 && (
                 <section
@@ -691,10 +970,14 @@ export default function App() {
             <SettingsView
               settings={settings}
               entries={entries}
-              onSaveSettings={(next) => {
-                setSettings(next);
-                showFeedback('Configuración actualizada.');
-              }}
+              authUser={authUser}
+              authReady={authReady}
+              authBusy={authBusy}
+              authError={authError}
+              onSignIn={handleSignIn}
+              onSignOut={handleSignOut}
+              onSaveSettings={handleSaveSettings}
+              onImportEntries={handleImportEntries}
               onClearAllData={handleClearAllData}
             />
           )}

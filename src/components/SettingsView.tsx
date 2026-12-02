@@ -1,5 +1,6 @@
-import React, { useId, useState } from 'react';
-import { Download, Trash2 } from 'lucide-react';
+import React, { useId, useRef, useState } from 'react';
+import type { User } from 'firebase/auth';
+import { Download, Trash2, Upload } from 'lucide-react';
 import type { AppSettings, ReminderDay, RoundingStep, TitheEntry } from '../types';
 import {
   PRESET_PERCENTAGES,
@@ -9,6 +10,7 @@ import {
   roundUpToStep,
 } from '../utils/titheMath';
 import { PWAInstallButton } from './PWAInstall';
+import { CloudSyncCard } from './CloudSyncPanel';
 
 const REMINDER_DAYS: ReminderDay[] = [
   'Domingo',
@@ -21,17 +23,32 @@ const REMINDER_DAYS: ReminderDay[] = [
 interface SettingsViewProps {
   settings: AppSettings;
   entries: TitheEntry[];
+  authUser: User | null;
+  authReady: boolean;
+  authBusy: boolean;
+  authError: string | null;
+  onSignIn: () => void;
+  onSignOut: () => void;
   onSaveSettings: (next: AppSettings) => void;
+  onImportEntries: (imported: TitheEntry[]) => void;
   onClearAllData: () => void;
 }
 
 export function SettingsView({
   settings,
   entries,
+  authUser,
+  authReady,
+  authBusy,
+  authError,
+  onSignIn,
+  onSignOut,
   onSaveSettings,
+  onImportEntries,
   onClearAllData,
 }: SettingsViewProps) {
   const formId = useId();
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [percentageInput, setPercentageInput] = useState(String(settings.defaultPercentage));
   const [roundingStep, setRoundingStep] = useState<RoundingStep>(settings.roundingStep);
   const [reminderDay, setReminderDay] = useState<ReminderDay>(settings.reminderDay);
@@ -39,6 +56,7 @@ export function SettingsView({
   const [churchName, setChurchName] = useState(settings.churchName);
   const [savedFeedback, setSavedFeedback] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
 
   const sampleRounded = roundUpToStep(103750, roundingStep);
@@ -85,6 +103,29 @@ export function SettingsView({
     a.download = `control-de-diezmos-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const list = Array.isArray(parsed)
+        ? parsed
+        : Array.isArray(parsed?.entries)
+        ? parsed.entries
+        : null;
+      if (!list || list.length === 0) {
+        setImportError('El archivo no contiene registros válidos para importar.');
+        return;
+      }
+      setImportError(null);
+      onImportEntries(list as TitheEntry[]);
+    } catch {
+      setImportError('No se pudo leer el archivo JSON. Verifica que sea un respaldo válido.');
+    }
   };
 
   const parsedPct = Number.parseFloat(percentageInput.replace(',', '.'));
@@ -288,6 +329,16 @@ export function SettingsView({
         </div>
       </form>
 
+      <CloudSyncCard
+        user={authUser}
+        authReady={authReady}
+        syncing={authBusy}
+        authError={authError}
+        onSignIn={onSignIn}
+        onSignOut={onSignOut}
+        variant="settings"
+      />
+
       <section className="rounded-xl border border-slate-200 bg-white p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-base font-semibold text-slate-900">
@@ -303,56 +354,83 @@ export function SettingsView({
         </div>
       </section>
 
-      <section className="rounded-xl border border-slate-200 bg-white p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-base font-semibold text-slate-900">Respaldo y datos locales</h2>
-          <p className="text-sm text-slate-500 mt-0.5">
-            Tus registros se guardan localmente en este navegador. Puedes descargar una copia en JSON.
+      <section className="rounded-xl border border-slate-200 bg-white p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h2 className="text-base font-semibold text-slate-900">Respaldo y datos</h2>
+            <p className="text-sm text-slate-500 mt-0.5">
+              {authUser
+                ? 'Tus registros se guardan en Firebase. También puedes exportar o importar una copia en JSON.'
+                : 'Tus registros se guardan en este navegador. Inicia sesión con Google para sincronizar en la nube o usa respaldo JSON.'}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="application/json,.json"
+              onChange={handleImportFile}
+              className="hidden"
+              aria-label="Seleccionar archivo JSON de respaldo"
+            />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Upload className="w-4 h-4" />
+              Importar JSON
+            </button>
+
+            <button
+              type="button"
+              onClick={handleExportJson}
+              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Download className="w-4 h-4" />
+              Exportar respaldo
+            </button>
+
+            {entries.length > 0 &&
+              (confirmReset ? (
+                <div className="inline-flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClearAllData();
+                      setConfirmReset(false);
+                    }}
+                    className="px-3.5 py-2 text-xs font-semibold text-white bg-red-700 rounded-lg hover:bg-red-800 cursor-pointer whitespace-nowrap"
+                  >
+                    Sí, borrar todo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmReset(false)}
+                    className="px-3 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmReset(true)}
+                  className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-red-700 bg-white border border-red-200 rounded-lg hover:bg-red-50 hover:border-red-300 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  Borrar registros
+                </button>
+              ))}
+          </div>
+        </div>
+
+        {importError && (
+          <p role="alert" className="text-xs font-medium text-red-700">
+            {importError}
           </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          <button
-            type="button"
-            onClick={handleExportJson}
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-          >
-            <Download className="w-4 h-4" />
-            Exportar respaldo
-          </button>
-
-          {entries.length > 0 &&
-            (confirmReset ? (
-              <div className="inline-flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClearAllData();
-                    setConfirmReset(false);
-                  }}
-                  className="px-3.5 py-2 text-xs font-semibold text-white bg-red-700 rounded-lg hover:bg-red-800 cursor-pointer whitespace-nowrap"
-                >
-                  Sí, borrar todo
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmReset(false)}
-                  className="px-3 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
-                >
-                  Cancelar
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setConfirmReset(true)}
-                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-red-700 bg-white border border-red-200 rounded-lg hover:bg-red-50 hover:border-red-300 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <Trash2 className="w-4 h-4" />
-                Borrar registros
-              </button>
-            ))}
-        </div>
+        )}
       </section>
     </div>
   );
