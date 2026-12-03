@@ -1,6 +1,6 @@
 import React, { useId, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { Download, Trash2, Upload } from 'lucide-react';
+import { BellRing, Download, Trash2, Upload, Volume2 } from 'lucide-react';
 import type { AppSettings, ReminderDay, RoundingStep, TitheEntry } from '../types';
 import {
   PRESET_PERCENTAGES,
@@ -9,6 +9,12 @@ import {
   formatPesos,
   roundUpToStep,
 } from '../utils/titheMath';
+import {
+  getNotificationPermission,
+  playNotificationSound,
+  type NotificationPrefs,
+  type NotificationSoundTone,
+} from '../utils/notifications';
 import { PWAInstallButton } from './PWAInstall';
 import { CloudSyncCard } from './CloudSyncPanel';
 
@@ -27,6 +33,10 @@ interface SettingsViewProps {
   authReady: boolean;
   authBusy: boolean;
   authError: string | null;
+  notificationPrefs: NotificationPrefs;
+  onEnableNotifications: () => Promise<{ ok: boolean; message: string }>;
+  onTestNotification: () => Promise<{ ok: boolean; message: string }>;
+  onUpdateNotificationPrefs: (next: Partial<NotificationPrefs>) => void;
   onSignIn: () => void;
   onSignOut: () => void;
   onSaveSettings: (next: AppSettings) => void;
@@ -41,6 +51,10 @@ export function SettingsView({
   authReady,
   authBusy,
   authError,
+  notificationPrefs,
+  onEnableNotifications,
+  onTestNotification,
+  onUpdateNotificationPrefs,
   onSignIn,
   onSignOut,
   onSaveSettings,
@@ -58,6 +72,11 @@ export function SettingsView({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [notifFeedback, setNotifFeedback] = useState<string | null>(null);
+  const [notifBusy, setNotifBusy] = useState(false);
+
+  const notifPermission = getNotificationPermission();
+  const notifActive = notifPermission === 'granted' && notificationPrefs.enabled;
 
   const sampleRounded = roundUpToStep(103750, roundingStep);
 
@@ -328,6 +347,163 @@ export function SettingsView({
           </button>
         </div>
       </form>
+
+      <section className="rounded-xl border border-slate-200 bg-white p-6 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+          <div>
+            <h2 className="text-base font-semibold text-slate-900">
+              Notificaciones y sonido (Android y PC)
+            </h2>
+            <p className="text-sm text-slate-500 mt-0.5">
+              Recibe avisos en la barra de notificaciones de Android y en tu computador con sonido de campana o alarma cuando tengas diezmos pendientes.
+            </p>
+          </div>
+          <div className="shrink-0">
+            {notifActive ? (
+              <button
+                type="button"
+                onClick={() => {
+                  onUpdateNotificationPrefs({ enabled: false });
+                  setNotifFeedback('Notificaciones pausadas en este dispositivo.');
+                }}
+                className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                Pausar alertas
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={notifBusy}
+                onClick={async () => {
+                  setNotifBusy(true);
+                  try {
+                    const res = await onEnableNotifications();
+                    setNotifFeedback(res.message);
+                  } finally {
+                    setNotifBusy(false);
+                  }
+                }}
+                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60"
+              >
+                <BellRing className="w-4 h-4" />
+                Activar notificaciones
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-slate-100">
+          <div>
+            <label
+              htmlFor={`${formId}-notif-time`}
+              className="block text-sm font-medium text-slate-700 mb-1.5"
+            >
+              Hora del recordatorio
+            </label>
+            <input
+              id={`${formId}-notif-time`}
+              type="time"
+              value={notificationPrefs.reminderTime}
+              onChange={(e) => onUpdateNotificationPrefs({ reminderTime: e.target.value })}
+              className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-mono tabular-nums text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor={`${formId}-notif-tone`}
+              className="block text-sm font-medium text-slate-700 mb-1.5"
+            >
+              Tono de aviso
+            </label>
+            <select
+              id={`${formId}-notif-tone`}
+              value={notificationPrefs.soundTone}
+              onChange={(e) =>
+                onUpdateNotificationPrefs({
+                  soundTone: e.target.value as NotificationSoundTone,
+                })
+              }
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700"
+            >
+              <option value="chime">Campana suave</option>
+              <option value="alarm">Alarma doble</option>
+            </select>
+          </div>
+
+          <div className="flex flex-col justify-end">
+            <label className="inline-flex items-center gap-2.5 text-sm font-medium text-slate-700 cursor-pointer py-2 select-none">
+              <input
+                type="checkbox"
+                checked={notificationPrefs.soundEnabled}
+                onChange={(e) =>
+                  onUpdateNotificationPrefs({ soundEnabled: e.target.checked })
+                }
+                className="h-4 w-4 rounded border-slate-300 text-teal-800 focus:ring-teal-700"
+              />
+              Reproducir sonido
+            </label>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => {
+              const played = playNotificationSound(notificationPrefs.soundTone);
+              setNotifFeedback(
+                played
+                  ? `Sonido "${
+                      notificationPrefs.soundTone === 'alarm'
+                        ? 'Alarma doble'
+                        : 'Campana suave'
+                    }" reproducido.`
+                  : 'No se pudo reproducir audio en este navegador.'
+              );
+            }}
+            className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <Volume2 className="w-4 h-4" />
+            Probar sonido
+          </button>
+
+          <button
+            type="button"
+            disabled={notifBusy}
+            onClick={async () => {
+              setNotifBusy(true);
+              try {
+                const res = await onTestNotification();
+                setNotifFeedback(res.message);
+              } finally {
+                setNotifBusy(false);
+              }
+            }}
+            className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-semibold text-teal-900 bg-teal-50 border border-teal-200 rounded-lg hover:bg-teal-100 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60"
+          >
+            <BellRing className="w-4 h-4" />
+            Enviar notificación de prueba
+          </button>
+        </div>
+
+        {notifFeedback && (
+          <p className="text-xs font-medium text-teal-800">{notifFeedback}</p>
+        )}
+
+        <p className="text-xs text-slate-500">
+          Estado en este dispositivo:{' '}
+          <strong className="text-slate-700">
+            {notifActive
+              ? 'Activas'
+              : notifPermission === 'denied'
+              ? 'Bloqueadas en ajustes del navegador'
+              : notifPermission === 'unsupported'
+              ? 'No compatible en este navegador'
+              : 'Pendientes de activar'}
+          </strong>
+          . En Android funcionan a través de la app instalada (PWA) cuando la abres o permanece en segundo plano; las alertas se configuran por dispositivo.
+        </p>
+      </section>
 
       <CloudSyncCard
         user={authUser}

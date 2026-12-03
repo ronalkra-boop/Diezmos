@@ -2,8 +2,10 @@ import React from 'react';
 import { CheckCircle2 } from 'lucide-react';
 import type { AppSettings, TitheEntry } from '../types';
 import {
+  MONEY_LOCATION_TAGS,
   formatPesos,
   getEffectiveDeliveryAmount,
+  parseEntryNotes,
 } from '../utils/titheMath';
 import { TitheLedgerTable } from './TitheLedgerTable';
 
@@ -33,11 +35,19 @@ export function PendingView({
   const totalExact = pendingEntries.reduce((sum, item) => sum + item.exactTithe, 0);
   const roundingBonus = Math.max(0, totalToDeliver - totalExact);
 
+  const locationTotals = MONEY_LOCATION_TAGS.map((tag) => {
+    const amount = pendingEntries.reduce((sum, item) => {
+      const { locationTag } = parseEntryNotes(item.notes);
+      return locationTag === tag ? sum + getEffectiveDeliveryAmount(item) : sum;
+    }, 0);
+    return { tag, amount };
+  }).filter((item) => item.amount > 0);
+
   return (
     <div className="space-y-6">
       <div className="rounded-xl border border-slate-200 bg-white p-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             <p className="text-sm font-medium text-slate-600">
               Total listo para entregar en {settings.churchName || 'la iglesia'}
             </p>
@@ -53,6 +63,20 @@ export function PendingView({
                     roundingBonus > 0 ? ` · +${formatPesos(roundingBonus)} por redondeo` : ''
                   }`}
             </p>
+            {locationTotals.length > 0 && (
+              <p className="text-sm md:text-xs text-slate-600 tabular-nums">
+                Ubicación:{' '}
+                {locationTotals.map((item, idx) => (
+                  <React.Fragment key={item.tag}>
+                    {idx > 0 && <span aria-hidden="true"> · </span>}
+                    <span className="font-medium text-teal-800">{item.tag}</span>{' '}
+                    <strong className="font-mono text-slate-900">
+                      {formatPesos(item.amount)}
+                    </strong>
+                  </React.Fragment>
+                ))}
+              </p>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-3">

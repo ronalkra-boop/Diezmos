@@ -2,14 +2,18 @@ import React, { useEffect, useId, useMemo, useState } from 'react';
 import type { AppSettings, RoundingStep, TitheEntry } from '../types';
 import {
   INCOME_CATEGORIES,
+  MONEY_LOCATION_TAGS,
   PRESET_PERCENTAGES,
   ROUNDING_OPTIONS,
   calculateDualTithe,
+  composeEntryNotes,
   formatNumberWithDots,
   formatPercentage,
   formatPesos,
   getTodayIso,
+  parseEntryNotes,
   parsePesoInput,
+  type MoneyLocationTag,
 } from '../utils/titheMath';
 
 export interface IncomeFormSubmission {
@@ -64,7 +68,14 @@ export function IncomeCalculatorForm({
       ? formatNumberWithDots(initialEntry.manualOverrideAmount)
       : ''
   );
-  const [notes, setNotes] = useState(initialEntry?.notes ?? '');
+  const initialParsedNotes = useMemo(
+    () => parseEntryNotes(initialEntry?.notes ?? ''),
+    [initialEntry?.notes]
+  );
+  const [locationTag, setLocationTag] = useState<MoneyLocationTag | null>(
+    initialParsedNotes.locationTag
+  );
+  const [notes, setNotes] = useState(initialParsedNotes.detailNote);
   const [errors, setErrors] = useState<{
     concept?: string;
     amount?: string;
@@ -155,12 +166,13 @@ export function IncomeCalculatorForm({
       percentage: Math.round(parsedPercentage * 10) / 10,
       roundingStep,
       manualOverrideAmount: useManualOverride ? parsedOverride : null,
-      notes: notes.trim(),
+      notes: composeEntryNotes(locationTag, notes),
     });
 
     if (!initialEntry) {
       setConcept('');
       setAmountInput('');
+      setLocationTag(null);
       setNotes('');
       setUseManualOverride(false);
       setManualOverrideInput('');
@@ -465,24 +477,64 @@ export function IncomeCalculatorForm({
         </div>
       </div>
 
-      {!compact && (
-        <div>
+      {/* Money location quick tags + optional observation */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between gap-2">
           <label
             htmlFor={`${formId}-notes`}
-            className="block text-sm font-medium text-slate-700 mb-1.5"
+            className="block text-sm md:text-xs font-medium text-slate-700"
           >
-            Nota opcional
+            ¿Dónde está el dinero? / Observaciones
           </label>
-          <input
-            id={`${formId}-notes`}
-            type="text"
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            placeholder="Ej. Separado para el domingo en efectivo"
-            className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700"
-          />
+          {locationTag && (
+            <button
+              type="button"
+              onClick={() => setLocationTag(null)}
+              className="text-xs text-slate-500 hover:text-slate-800 cursor-pointer"
+            >
+              Quitar
+            </button>
+          )}
         </div>
-      )}
+
+        <div
+          role="group"
+          aria-label="Ubicación o medio del ingreso"
+          className="flex flex-wrap items-center gap-1.5"
+        >
+          {MONEY_LOCATION_TAGS.map((tag) => {
+            const isSelected = locationTag === tag;
+            return (
+              <button
+                key={tag}
+                type="button"
+                aria-pressed={isSelected}
+                onClick={() => setLocationTag((prev) => (prev === tag ? null : tag))}
+                className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 ${
+                  isSelected
+                    ? 'bg-teal-800 text-white border-teal-800'
+                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50 hover:text-slate-900'
+                }`}
+              >
+                {tag}
+              </button>
+            );
+          })}
+        </div>
+
+        <input
+          id={`${formId}-notes`}
+          type="text"
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          placeholder={
+            compact
+              ? 'Detalle opcional (ej. Bancolombia, Nequi, sobre en casa...)'
+              : 'Ej. Bancolombia, Nequi o separado para el domingo'
+          }
+          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 md:py-2 text-base md:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-700/20 focus:border-teal-700"
+        />
+      </div>
 
       <div className="flex items-center justify-end gap-3 pt-1">
         {onCancel && (

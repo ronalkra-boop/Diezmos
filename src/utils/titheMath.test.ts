@@ -2,10 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   calculateDualTithe,
+  composeEntryNotes,
   formatNumberWithDots,
   formatPercentage,
   formatPesos,
   getDaysPending,
+  parseEntryNotes,
   parsePesoInput,
   roundUpToStep,
   summarizeEntries,
@@ -136,3 +138,35 @@ test('summarizeEntries aggregates pending, delivered, and overdue counts accurat
   assert.equal(summary.overdueCount, 1);
   assert.equal(summary.oldestPendingDate, '2026-11-10');
 });
+
+test('composeEntryNotes and parseEntryNotes round-trip money location tags cleanly', () => {
+  assert.equal(composeEntryNotes('Cuenta bancaria', ''), 'Cuenta bancaria');
+  assert.equal(
+    composeEntryNotes('Transferencia', 'Bancolombia nómina'),
+    'Transferencia · Bancolombia nómina'
+  );
+  assert.equal(composeEntryNotes(null, 'Sobre en casa'), 'Sobre en casa');
+  assert.equal(composeEntryNotes(null, '   '), '');
+
+  assert.deepEqual(parseEntryNotes('Efectivo'), {
+    locationTag: 'Efectivo',
+    detailNote: '',
+  });
+  assert.deepEqual(parseEntryNotes('Cuenta bancaria · Nequi'), {
+    locationTag: 'Cuenta bancaria',
+    detailNote: 'Nequi',
+  });
+  assert.deepEqual(parseEntryNotes('Pago en mano · Cliente directo'), {
+    locationTag: 'Pago en mano',
+    detailNote: 'Cliente directo',
+  });
+  assert.deepEqual(parseEntryNotes('Nota libre sin etiqueta'), {
+    locationTag: null,
+    detailNote: 'Nota libre sin etiqueta',
+  });
+  assert.deepEqual(parseEntryNotes(''), {
+    locationTag: null,
+    detailNote: '',
+  });
+});
+

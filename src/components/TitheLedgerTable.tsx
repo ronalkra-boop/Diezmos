@@ -8,6 +8,7 @@ import {
   getDaysPending,
   getEffectiveDeliveryAmount,
   getTodayIso,
+  parseEntryNotes,
 } from '../utils/titheMath';
 
 interface TitheLedgerTableProps {
@@ -82,13 +83,14 @@ export function TitheLedgerTable({
               const days = getDaysPending(entry.date, today);
               const isOverdue = entry.status === 'pending' && days >= overdueThresholdDays;
               const isConfirmingDelete = confirmDeleteId === entry.id;
+              const { locationTag, detailNote } = parseEntryNotes(entry.notes);
 
               return (
                 <tr
                   key={entry.id}
                   className="hover:bg-slate-50/80 transition-colors align-middle"
                 >
-                  <td className={`py-3.5 pl-5 pr-3 ${compact ? 'max-w-[210px]' : 'max-w-[240px]'}`}>
+                  <td className={`py-3.5 pl-5 pr-3 ${compact ? 'max-w-[220px]' : 'max-w-[260px]'}`}>
                     <div className="font-medium text-slate-900 truncate" title={entry.concept}>
                       {entry.concept}
                     </div>
@@ -125,6 +127,18 @@ export function TitheLedgerTable({
                         </>
                       )}
                     </div>
+                    {(locationTag || detailNote) && (
+                      <div
+                        className="text-xs text-slate-500 truncate mt-0.5"
+                        title={entry.notes}
+                      >
+                        {locationTag && (
+                          <span className="font-medium text-teal-800">{locationTag}</span>
+                        )}
+                        {locationTag && detailNote && <span aria-hidden="true"> · </span>}
+                        {detailNote && <span>{detailNote}</span>}
+                      </div>
+                    )}
                   </td>
 
                   {!compact && (
@@ -269,6 +283,7 @@ export function TitheLedgerTable({
           const days = getDaysPending(entry.date, today);
           const isOverdue = entry.status === 'pending' && days >= overdueThresholdDays;
           const isConfirmingDelete = confirmDeleteId === entry.id;
+          const { locationTag, detailNote } = parseEntryNotes(entry.notes);
 
           return (
             <li key={entry.id} className="p-4 space-y-3.5">
@@ -280,6 +295,15 @@ export function TitheLedgerTable({
                   <div className="text-sm text-slate-500 mt-0.5">
                     {formatDisplayDate(entry.date)} · {entry.category}
                   </div>
+                  {(locationTag || detailNote) && (
+                    <div className="text-sm text-slate-600 mt-1">
+                      {locationTag && (
+                        <span className="font-semibold text-teal-800">{locationTag}</span>
+                      )}
+                      {locationTag && detailNote && <span aria-hidden="true"> · </span>}
+                      {detailNote && <span>{detailNote}</span>}
+                    </div>
+                  )}
                 </div>
                 <div className="text-right shrink-0">
                   <div className="text-lg font-bold font-mono tabular-nums text-teal-900">

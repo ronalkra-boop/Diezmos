@@ -23,6 +23,61 @@ export const INCOME_CATEGORIES = [
   'Otro ingreso',
 ] as const;
 
+export const MONEY_LOCATION_TAGS = [
+  'Cuenta bancaria',
+  'Efectivo',
+  'Transferencia',
+  'Pago en mano',
+] as const;
+
+export type MoneyLocationTag = (typeof MONEY_LOCATION_TAGS)[number];
+
+export interface ParsedEntryNotes {
+  locationTag: MoneyLocationTag | null;
+  detailNote: string;
+}
+
+/**
+ * Extracts an optional preset money-location tag and remaining observation text
+ * from an entry's `notes` string while staying 100% compatible with plain notes.
+ */
+export function parseEntryNotes(rawNotes: string): ParsedEntryNotes {
+  const trimmed = (rawNotes ?? '').trim();
+  if (!trimmed) {
+    return { locationTag: null, detailNote: '' };
+  }
+
+  for (const tag of MONEY_LOCATION_TAGS) {
+    if (trimmed === tag) {
+      return { locationTag: tag, detailNote: '' };
+    }
+    const prefix = `${tag} · `;
+    if (trimmed.startsWith(prefix)) {
+      return { locationTag: tag, detailNote: trimmed.slice(prefix.length).trim() };
+    }
+  }
+
+  return { locationTag: null, detailNote: trimmed };
+}
+
+/**
+ * Combines a selected money-location tag and optional free observation into a
+ * clean human-readable `notes` string stored in localStorage / Firestore.
+ */
+export function composeEntryNotes(
+  locationTag: MoneyLocationTag | null,
+  detailNote: string
+): string {
+  const cleanDetail = detailNote.trim();
+  if (locationTag && cleanDetail) {
+    return `${locationTag} · ${cleanDetail}`;
+  }
+  if (locationTag) {
+    return locationTag;
+  }
+  return cleanDetail;
+}
+
 /**
  * Rounds a positive peso amount UP to the next clean multiple of `step`.
  * If the amount is already an exact multiple of `step`, it remains unchanged.

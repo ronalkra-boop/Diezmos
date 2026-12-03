@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bell, CheckCircle2, Clock } from 'lucide-react';
+import { Bell, BellRing, CheckCircle2, Clock, Volume2, VolumeX } from 'lucide-react';
 import type { AppSettings, TitheEntry } from '../types';
 import {
   formatDisplayDate,
@@ -8,11 +8,21 @@ import {
   getDaysPending,
   getEffectiveDeliveryAmount,
   getTodayIso,
+  parseEntryNotes,
 } from '../utils/titheMath';
+import {
+  getNotificationPermission,
+  playNotificationSound,
+  type NotificationPrefs,
+} from '../utils/notifications';
 
 interface NotificationCenterProps {
   pendingEntries: TitheEntry[];
   settings: AppSettings;
+  notificationPrefs: NotificationPrefs;
+  onEnableNotifications: () => Promise<{ ok: boolean; message: string }>;
+  onTestNotification: () => Promise<{ ok: boolean; message: string }>;
+  onUpdateNotificationPrefs: (next: Partial<NotificationPrefs>) => void;
   onDeliverSingle: (entry: TitheEntry) => void;
   onDeliverAll: () => void;
   onViewPending: () => void;
@@ -21,12 +31,17 @@ interface NotificationCenterProps {
 export function NotificationCenter({
   pendingEntries,
   settings,
+  notificationPrefs,
+  onEnableNotifications,
+  onTestNotification,
+  onUpdateNotificationPrefs,
   onDeliverSingle,
   onDeliverAll,
   onViewPending,
 }: NotificationCenterProps) {
   const [open, setOpen] = useState(false);
-  const [browserNotice, setBrowserNotice] = useState<string | null>(null);
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
   const today = getTodayIso();
@@ -34,6 +49,9 @@ export function NotificationCenter({
     (sum, item) => sum + getEffectiveDeliveryAmount(item),
     0
   );
+
+  const permission = getNotificationPermission();
+  const systemNotificationsActive = permission === 'granted' && notificationPrefs.enabled;
 
   useEffect(() => {
     if (!open) return;
@@ -53,26 +71,34 @@ export function NotificationCenter({
     };
   }, [open]);
 
-  const handleRequestBrowserReminder = async () => {
-    if (typeof window === 'undefined' || !('Notification' in window)) {
-      setBrowserNotice('Este navegador no admite alertas externas; los recordatorios siempre estarán visibles aquí.');
-      return;
-    }
+  const handleActivate = async () => {
+    setBusy(true);
     try {
-      const permission = await window.Notification.requestPermission();
-      if (permission === 'granted') {
-        new window.Notification('Control de Diezmos', {
-          body:
-            pendingEntries.length > 0
-              ? `Tienes ${pendingEntries.length} diezmo(s) pendiente(s) por ${formatPesos(totalPending)} para entregar.`
-              : 'Estás al día con todos tus diezmos.',
-        });
-        setBrowserNotice('Recordatorio de prueba enviado correctamente.');
-      } else {
-        setBrowserNotice('Permiso no concedido; mantendremos tus alertas activas dentro de la aplicación.');
-      }
-    } catch {
-      setBrowserNotice('Los recordatorios están activos dentro de la aplicación.');
+      const res = await onEnableNotifications();
+      setStatusNotice(res.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleTest = async () => {
+    setBusy(true);
+    try {
+      const res = await onTestNotification();
+      setStatusNotice(res.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleToggleSound = () => {
+    const nextSound = !notificationPrefs.soundEnabled;
+    onUpdateNotificationPrefs({ soundEnabled: nextSound });
+    if (nextSound) {
+      playNotificationSound(notificationPrefs.soundTone);
+      setStatusNotice('Sonido de notificación activado.');
+    } else {
+      setStatusNotice('Sonido silenciado en este equipo.');
     }
   };
 
@@ -90,7 +116,11 @@ export function NotificationCenter({
         }
         className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700"
       >
-        <Bell className="w-4 h-4 text-slate-600" />
+        {systemNotificationsActive ? (
+          <BellRing className="w-4 h-4 text-teal-800" />
+        ) : (
+          <Bell className="w-4 h-4 text-slate-600" />
+        )}
         <span className="hidden sm:inline">Recordatorios</span>
         {pendingEntries.length > 0 && (
           <span className="font-mono tabular-nums text-xs font-semibold text-amber-800">
@@ -103,7 +133,7 @@ export function NotificationCenter({
         <div
           role="region"
           aria-label="Centro de recordatorios de diezmos"
-          className="absolute right-0 mt-2 w-[340px] sm:w-[380px] max-w-[calc(100vw-2rem)] rounded-xl border border-slate-200 bg-white shadow-lg z-40"
+          className="absolute right-0 mt-2 w-[340px] sm:w-[390px] max-w-[calc(100vw-2rem)] rounded-xl border border-slate-200 bg-white shadow-lg z-40"
         >
           <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
             <div>
@@ -111,25 +141,82 @@ export function NotificationCenter({
                 Recordatorios de entrega
               </h3>
               <p className="text-xs text-slate-500">
-                Día preferido: {settings.reminderDay} · {settings.churchName}
+                {settings.reminderDay} · {notificationPrefs.reminderTime} · {settings.churchName}
               </p>
             </div>
-            {pendingEntries.length > 0 && (
+            <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  setOpen(false);
-                  onViewPending();
-                }}
-                className="text-xs font-medium text-teal-800 hover:text-teal-950 underline underline-offset-2 cursor-pointer whitespace-nowrap shrink-0"
+                onClick={handleToggleSound}
+                aria-label={
+                  notificationPrefs.soundEnabled
+                    ? 'Silenciar sonido de notificación'
+                    : 'Activar sonido de notificación'
+                }
+                title={
+                  notificationPrefs.soundEnabled ? 'Sonido activado' : 'Sonido silenciado'
+                }
+                className="p-1.5 rounded-md text-slate-600 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
               >
-                Ver todos
+                {notificationPrefs.soundEnabled ? (
+                  <Volume2 className="w-4 h-4 text-teal-800" />
+                ) : (
+                  <VolumeX className="w-4 h-4 text-slate-400" />
+                )}
+              </button>
+              {pendingEntries.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(false);
+                    onViewPending();
+                  }}
+                  className="text-xs font-medium text-teal-800 hover:text-teal-950 underline underline-offset-2 cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  Ver todos
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* System notification status & Android/PC activation bar */}
+          <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
+            <div className="text-xs text-slate-600 min-w-0">
+              {systemNotificationsActive ? (
+                <span className="font-medium text-teal-800">
+                  Notificaciones activas en este dispositivo
+                </span>
+              ) : permission === 'denied' ? (
+                <span className="text-red-700 font-medium">
+                  Permiso bloqueado en el navegador
+                </span>
+              ) : (
+                <span>Activa alertas con sonido para Android y PC</span>
+              )}
+            </div>
+            {systemNotificationsActive ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleTest()}
+                className="px-2.5 py-1.5 text-xs font-semibold text-teal-900 bg-white border border-teal-200 rounded-md hover:bg-teal-50 transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-60"
+              >
+                Probar alerta
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleActivate()}
+                className="px-2.5 py-1.5 text-xs font-semibold text-white bg-slate-900 rounded-md hover:bg-slate-800 transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-60"
+              >
+                Activar alertas
               </button>
             )}
           </div>
 
           {pendingEntries.length === 0 ? (
-            <div className="px-4 py-8 text-center space-y-2">
+            <div className="px-4 py-7 text-center space-y-2">
               <CheckCircle2 className="w-6 h-6 text-emerald-700 mx-auto" />
               <p className="text-sm font-medium text-slate-900">
                 Sin diezmos pendientes
@@ -149,10 +236,11 @@ export function NotificationCenter({
                 </span>
               </div>
 
-              <ul className="divide-y divide-slate-100 max-h-72 overflow-y-auto">
+              <ul className="divide-y divide-slate-100 max-h-64 overflow-y-auto">
                 {pendingEntries.map((item) => {
                   const days = getDaysPending(item.date, today);
                   const isOverdue = days >= settings.overdueThresholdDays;
+                  const { locationTag, detailNote } = parseEntryNotes(item.notes);
                   return (
                     <li key={item.id} className="px-4 py-3 flex items-start justify-between gap-3">
                       <div className="min-w-0 space-y-0.5">
@@ -177,6 +265,15 @@ export function NotificationCenter({
                               : `Hace ${days} días`}
                           </span>
                         </div>
+                        {(locationTag || detailNote) && (
+                          <p className="text-xs text-slate-500 truncate">
+                            {locationTag && (
+                              <span className="font-medium text-teal-800">{locationTag}</span>
+                            )}
+                            {locationTag && detailNote && <span aria-hidden="true"> · </span>}
+                            {detailNote && <span>{detailNote}</span>}
+                          </p>
+                        )}
                       </div>
                       <div className="text-right shrink-0 space-y-1">
                         <div className="text-sm font-semibold font-mono tabular-nums text-slate-900">
@@ -201,10 +298,10 @@ export function NotificationCenter({
               <div className="border-t border-slate-200 px-4 py-3 flex items-center justify-between gap-2 bg-slate-50/70 rounded-b-xl">
                 <button
                   type="button"
-                  onClick={handleRequestBrowserReminder}
+                  onClick={() => playNotificationSound(notificationPrefs.soundTone)}
                   className="text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
                 >
-                  Probar alerta del navegador
+                  Probar sonido
                 </button>
                 <button
                   type="button"
@@ -217,12 +314,13 @@ export function NotificationCenter({
                   Entregar todos
                 </button>
               </div>
-              {browserNotice && (
-                <p className="px-4 py-2 text-xs text-slate-600 border-t border-slate-200 bg-white rounded-b-xl">
-                  {browserNotice}
-                </p>
-              )}
             </>
+          )}
+
+          {statusNotice && (
+            <p className="px-4 py-2.5 text-xs text-slate-600 border-t border-slate-200 bg-white rounded-b-xl">
+              {statusNotice}
+            </p>
           )}
         </div>
       )}

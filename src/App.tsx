@@ -57,6 +57,17 @@ import { HistoryView } from './components/HistoryView';
 import { SettingsView } from './components/SettingsView';
 import { OfflineBanner, PWAInstallButton } from './components/PWAInstall';
 import { CloudSyncCard } from './components/CloudSyncPanel';
+import {
+  buildPendingReminderBody,
+  getNotificationPermission,
+  loadNotificationPrefs,
+  requestNotificationPermission,
+  saveNotificationPrefs,
+  sendTitheNotification,
+  shouldTriggerScheduledReminder,
+  updateAppBadge,
+  type NotificationPrefs,
+} from './utils/notifications';
 
 const TAB_LABELS: Record<ActiveTab, string> = {
   resumen: 'Resumen',
@@ -84,6 +95,9 @@ export default function App() {
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [editingEntry, setEditingEntry] = useState<TitheEntry | null>(null);
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
+  const [notificationPrefs, setNotificationPrefs] = useState<NotificationPrefs>(() =>
+    loadNotificationPrefs()
+  );
 
   if (fatalError) {
     throw fatalError;
@@ -247,6 +261,124 @@ export default function App() {
     () => summarizeEntries(entries, today, settings.overdueThresholdDays),
     [entries, today, settings.overdueThresholdDays]
   );
+
+  // Persist device-local notification preferences
+  useEffect(() => {
+    saveNotificationPrefs(notificationPrefs);
+  }, [notificationPrefs]);
+
+  // Keep Android/Desktop PWA home-screen badge synced with pending count
+  useEffect(() => {
+    updateAppBadge(summary.pendingCount);
+  }, [summary.pendingCount]);
+
+  // Scheduled automatic reminder check (on mount, visibility return, and every minute)
+  useEffect(() => {
+    const checkAndNotify = () => {
+      if (getNotificationPermission() !== 'granted') return;
+      const now = new Date();
+      const shouldFire = shouldTriggerScheduledReminder({
+        enabled: notificationPrefs.enabled,
+        pendingCount: summary.pendingCount,
+        overdueCount: summary.overdueCount,
+        reminderDay: settings.reminderDay,
+        reminderTime: notificationPrefs.reminderTime,
+        lastNotifiedDate: notificationPrefs.lastNotifiedDate,
+        now,
+      });
+      if (!shouldFire) return;
+
+      const todayStr = getTodayIso();
+      setNotificationPrefs((prev) => ({ ...prev, lastNotifiedDate: todayStr }));
+
+      void sendTitheNotification({
+        title:
+          summary.overdueCount > 0
+            ? 'Control de Diezmos · Pendiente atrasado'
+            : 'Control de Diezmos · Recordatorio de entrega',
+        body: buildPendingReminderBody(pendingEntries, settings.churchName),
+        playSound: notificationPrefs.soundEnabled,
+        soundTone: notificationPrefs.soundTone,
+      });
+    };
+
+    checkAndNotify();
+    const intervalId = window.setInterval(checkAndNotify, 60_000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        checkAndNotify();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [
+    notificationPrefs.enabled,
+    notificationPrefs.reminderTime,
+    notificationPrefs.lastNotifiedDate,
+    notificationPrefs.soundEnabled,
+    notificationPrefs.soundTone,
+    summary.pendingCount,
+    summary.overdueCount,
+    settings.reminderDay,
+    settings.churchName,
+    pendingEntries,
+  ]);
+
+  const handleUpdateNotificationPrefs = (partial: Partial<NotificationPrefs>) => {
+    setNotificationPrefs((prev) => ({ ...prev, ...partial }));
+  };
+
+  const handleEnableNotifications = async (): Promise<{ ok: boolean; message: string }> => {
+    const permission = await requestNotificationPermission();
+    if (permission === 'unsupported') {
+      return {
+        ok: false,
+        message:
+          'Este navegador no soporta notificaciones del sistema. En Android abre la app en Chrome e instálala en tu pantalla de inicio.',
+      };
+    }
+    if (permission !== 'granted') {
+      return {
+        ok: false,
+        message:
+          'Permiso no concedido. Activa las notificaciones para este sitio en los ajustes de Chrome o Android.',
+      };
+    }
+
+    setNotificationPrefs((prev) => ({ ...prev, enabled: true }));
+    const res = await sendTitheNotification({
+      title: 'Control de Diezmos · Alertas activadas',
+      body: buildPendingReminderBody(pendingEntries, settings.churchName),
+      playSound: notificationPrefs.soundEnabled,
+      soundTone: notificationPrefs.soundTone,
+    });
+    showFeedback('Notificaciones activadas en este dispositivo.');
+    return {
+      ok: res.ok,
+      message: res.ok
+        ? 'Notificaciones activadas y alerta de prueba enviada.'
+        : res.message,
+    };
+  };
+
+  const handleTestNotification = async (): Promise<{ ok: boolean; message: string }> => {
+    let permission = getNotificationPermission();
+    if (permission === 'default') {
+      permission = await requestNotificationPermission();
+    }
+    if (permission === 'granted' && !notificationPrefs.enabled) {
+      setNotificationPrefs((prev) => ({ ...prev, enabled: true }));
+    }
+    return sendTitheNotification({
+      title: 'Control de Diezmos · Recordatorio de prueba',
+      body: buildPendingReminderBody(pendingEntries, settings.churchName),
+      playSound: notificationPrefs.soundEnabled,
+      soundTone: notificationPrefs.soundTone,
+    });
+  };
 
   const handleAddEntry = async (data: IncomeFormSubmission) => {
     const calc = calculateDualTithe(
@@ -643,6 +775,10 @@ export default function App() {
             <NotificationCenter
               pendingEntries={pendingEntries}
               settings={settings}
+              notificationPrefs={notificationPrefs}
+              onEnableNotifications={handleEnableNotifications}
+              onTestNotification={handleTestNotification}
+              onUpdateNotificationPrefs={handleUpdateNotificationPrefs}
               onDeliverSingle={(entry) => setDeliveryModalEntries([entry])}
               onDeliverAll={() => setDeliveryModalEntries(pendingEntries)}
               onViewPending={() => setActiveTab('pendientes')}
@@ -953,6 +1089,10 @@ export default function App() {
               authReady={authReady}
               authBusy={authBusy}
               authError={authError}
+              notificationPrefs={notificationPrefs}
+              onEnableNotifications={handleEnableNotifications}
+              onTestNotification={handleTestNotification}
+              onUpdateNotificationPrefs={handleUpdateNotificationPrefs}
               onSignIn={handleSignIn}
               onSignOut={handleSignOut}
               onSaveSettings={handleSaveSettings}
